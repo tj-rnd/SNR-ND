@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "snr-nd"
+version = "0.1.0.dev3"
+description = "SNR-unit normalization and denoising with noise calibration measurements and SNRAware"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["numpy==1.26.4", "scipy==1.13.1"]
+
+[project.optional-dependencies]
+mrd = ["mrd-python==2.2.1", "ismrmrd==1.15.0", "h5py==3.16.0"]
+test = ["pytest==7.4.4"]
+
+[project.scripts]
+snr-nd = "snr_nd.standalone:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/snr_nd"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/snr_nd", "tests", "pyproject.toml", "README.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib -p no:cacheprovider"

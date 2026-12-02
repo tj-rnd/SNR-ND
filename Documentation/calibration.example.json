@@ -1,0 +1,4 @@
+{
+  "acquisition_sha256": "REPLACE_WITH_ACQUISITION_FILE_SHA256",
+  "noise_sha256": "REPLACE_WITH_NOISE_FILE_SHA256"
+}

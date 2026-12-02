@@ -1,0 +1,32 @@
+{
+  "shape_zyx": [
+    50,
+    500,
+    500
+  ],
+  "kspace_dtype": "complex64",
+  "fully_sampled": true,
+  "noise_readouts": [
+    16,
+    500
+  ],
+  "sample_time_ns": 24007,
+  "receiver_channel": [
+    0
+  ],
+  "export": "Lossless NPZ arrays; no cropping, resampling, filtering or amplitude scaling; scanner/subject headers omitted.",
+  "files": {
+    "acquisition.npz": {
+      "bytes": 92711956,
+      "sha256": "b3e942397209c0d41cbd97f63aca7d2a41d08dcc8c212a3d00a499a601c97e22"
+    },
+    "noise.npz": {
+      "bytes": 59943,
+      "sha256": "5bb9e22a083a563a4757be70110db03d32ad2e7a9f0a7220c8caeb90cbd18997"
+    },
+    "roi.json": {
+      "bytes": 106,
+      "sha256": "673ef1560e62b78559661c94b79b29e1ef8b33c5c2029ab47e8b3de07982af59"
+    }
+  }
+}

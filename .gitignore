@@ -1,0 +1,39 @@
+# Python environments, caches and builds
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage*
+htmlcov/
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+
+# Local configuration and secrets
+.env
+.env.*
+
+# Acquisitions, results and model weights
+*.npy
+*.npz
+*.mrd
+*.h5
+*.hdf5
+*.mat
+*.pts
+*.pt
+*.pth
+*.ckpt
+Data/
+Results/
+Models/
+
+# Local setup folders (public source checkout, caches and temporary worker files)
+/external/
+/.cache/
+/.tmp/
+
+# Deliberately bundled phantom example (keep other acquisition binaries ignored)
+!/Examples/phantom/acquisition.npz
+!/Examples/phantom/noise.npz
