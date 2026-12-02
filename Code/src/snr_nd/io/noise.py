@@ -1,6 +1,7 @@
 """Read noise calibration records and check encoded acquisition compatibility."""
 
 import hashlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -65,8 +66,30 @@ def read_noise_mrd(path: Path, *, indices: tuple[int, ...] | None = None,
     after = path.stat()
     if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
         raise ValueError('Noise source changed during reading')
+    proxy_metadata = {}
+    user = header.user_parameters
+    markers = [p.value for p in (user.user_parameter_string or [])
+               if p.name == 'snr_nd_calibration_provenance'] if user is not None else []
+    if markers:
+        if len(markers) != 1:
+            raise ValueError('Ambiguous embedded calibration provenance')
+        try:
+            provenance = json.loads(markers[0])
+        except (TypeError, ValueError):
+            raise ValueError('Invalid embedded calibration provenance') from None
+        if (not isinstance(provenance, dict) or
+                provenance.get('calibration_source') != 'peripheral_imaging_proxy' or
+                provenance.get('dedicated_rf_off') is not False):
+            raise ValueError('Invalid peripheral calibration provenance')
+        all_rows = np.stack([r[0] for r in rows])
+        if hashlib.sha256(all_rows.tobytes()).hexdigest() != provenance.get('proxy_readouts_sha256'):
+            raise ValueError('Embedded proxy readouts differ from their provenance checksum')
+        proxy_metadata = {'source_kind':'peripheral_imaging_proxy',
+            'measurement_role':'Copies of peripheral imaging lines; not dedicated RF-off measurements',
+            'calibration_provenance':provenance}
     return NoiseMeasurements(readouts=np.stack([rows[i][0] for i in selected]), source_id=digest,
-        metadata={**{k:v for k,v in format_metadata.items() if k in ('source_format','source_dataset')},
+        metadata={**proxy_metadata,
+                  **{k:v for k,v in format_metadata.items() if k in ('source_format','source_dataset')},
                   'origin': 'noise_calibration_measurements', 'source_sha256': digest,
                   'matched_acquisition_sha256': digest,
                   'matched_acquisition_dataset': format_metadata.get('source_dataset'),

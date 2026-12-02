@@ -8,4 +8,4 @@ from .reconstruction import centered_transform, complete_pocs, reconstruct_fft, 
 from .normalization.core import NoiseCalibration, calibrate_noise, reconstruct_snr_fft, reconstruct_snr_pocs
 from .analysis.residual import residual_qc
 
-__version__ = "0.1.0.dev3"
+__version__ = "0.1.0.dev4"

@@ -98,7 +98,8 @@ def snraware_noise(kspace: CartesianKSpace, noise: NoiseMeasurements | None = No
     return peripheral_noise(kspace) if noise is None else noise
 
 
-def calibrate_noise(noise: NoiseMeasurements, *, excluded_bins: tuple[int, ...] = ()) -> NoiseCalibration:
+def calibrate_noise(noise: NoiseMeasurements, *, excluded_bins: tuple[int, ...] = (),
+                    minimum_hwhm: float = .01) -> NoiseCalibration:
     """Fit the reference broad power profile and calculate unfiltered scaling.
 
     Accepts supplied noise calibration measurements or identified legacy sources.
@@ -117,7 +118,7 @@ def calibrate_noise(noise: NoiseMeasurements, *, excluded_bins: tuple[int, ...] 
     if origin == 'dedicated_rf_off' and not noise.metadata.get('rf_off_evidence'):
         raise ValueError('Dedicated noise requires RF-off source evidence')
     readouts = centered_transform(noise.readouts, (-1,), inverse=True)
-    fit = fit_profile(np.abs(readouts), excluded_bins=excluded_bins)
+    fit = fit_profile(np.abs(readouts), excluded_bins=excluded_bins, minimum_hwhm=minimum_hwhm)
     power = np.asarray(fit['power'])
     amplitude = np.sqrt(power/2)
     q = amplitude / amplitude.mean()

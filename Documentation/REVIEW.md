@@ -3,6 +3,22 @@
 This is distributable software-validation documentation. Internal development
 notes and source-transfer records are maintained separately.
 
+## Profile constraints and proxy provenance - 2026-12-02
+
+The Linux Python 3.12.16 suite passed **181 tests, 1 skipped** for the profile-width,
+fit-exclusion and embedded-proxy changes. The default width bound remains 0.01;
+existing calibration reference tests pass unchanged. New tests exercise an
+independent minimum resonance width, invalid bounds, CLI setting propagation,
+proxy labeling and proxy-payload tamper detection. The optional CUDA unit test
+remains skipped; real GPU checks are separate.
+
+Two real MRD2 brain files were repackaged with exactly the historical 1,048 and
+326 peripheral calibration lines. Every imaging record/header and complex sample,
+encoding geometry and measured mask remained identical; all calibration payloads
+were re-read and verified. Both derived files completed standard-CLI public-large
+GPU inference. They explicitly describe the lines as imaging proxies, not RF-off
+measurements. These checks do not prove proxy purity or nonlinear POCS noise statistics.
+
 ## Reproduce checks
 
 ```bash

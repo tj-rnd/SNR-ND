@@ -38,6 +38,15 @@ def fake_infer(image, **kwargs):
     return DenoisingPair(input_image=submitted, output_image=output), {"test_double": True}
 
 
+def test_runner_records_explicit_profile_constraints(case, monkeypatch):
+    monkeypatch.setattr(runner, "infer", fake_infer)
+    runner.run(**case, minimum_profile_hwhm=.8, excluded_profile_bins=(3,4))
+    report = json.loads((case['output']/'report.json').read_text())
+    assert report['profile_fit']['minimum_hwhm_normalized'] == .8
+    assert report['profile_fit']['power_hwhm_normalized'] >= .8
+    assert report['profile_fit']['excluded_from_fit_bins_zero_based'] == [3,4]
+
+
 @pytest.mark.parametrize("method", ["fft", "pocs"])
 def test_pipeline_outputs_exact_pair_and_preserves_inputs(case, monkeypatch, method):
     case["method"] = method

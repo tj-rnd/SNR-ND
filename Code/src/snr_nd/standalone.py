@@ -149,7 +149,8 @@ def load_noise(path, verification, acquisition, *, indices=None, dataset=None):
                   "matched_acquisition_sha256": acquisition_hash,
                   "matched_acquisition_dataset": target.get("source_dataset"), "noise_file_sha256": digest,
                   "compatibility_checks": checks,
-                  "measurement_role": "supplied noise-only calibration; not independently certified"})
+                  "measurement_role": metadata.get("measurement_role",
+                      "supplied noise-only calibration; not independently certified")})
 
 
 def infer(image, *, source, model, model_size="large"):
@@ -225,7 +226,7 @@ def background_qc(image, roi, pool_volume, *, unit_noise_reference=False):
 
 def run(*, input_path, noise_path=None, verification_path=None, background_roi_path,
         source, model, output, method, support_policy="records", noise_indices=None, model_size="large",
-        dataset=None, noise_dataset=None):
+        dataset=None, noise_dataset=None, minimum_profile_hwhm=.01, excluded_profile_bins=()):
     """Save one FFT or z-PF/POCS run. Existing output directories are never reused."""
     if method not in ("fft", "pocs"):
         raise ValueError("Method must be fft or pocs")
@@ -246,7 +247,8 @@ def run(*, input_path, noise_path=None, verification_path=None, background_roi_p
         raise ValueError("Acquisition changed while loading")
     verification = json.loads(verification_path.read_text(encoding="utf-8")) if verification_path else {}
     noise = load_noise(noise_path, verification, acquisition, indices=noise_indices, dataset=noise_dataset)
-    calibration = calibrate_noise(noise)
+    calibration = calibrate_noise(noise, minimum_hwhm=minimum_profile_hwhm,
+                                  excluded_bins=excluded_profile_bins)
     reconstruct = reconstruct_fft if method == "fft" else reconstruct_pocs
     normalize = reconstruct_snr_fft if method == "fft" else reconstruct_snr_pocs
     original = reconstruct(acquisition)
@@ -255,6 +257,8 @@ def run(*, input_path, noise_path=None, verification_path=None, background_roi_p
     normalization = dict(normalized.non_denoised.metadata["normalization"])
     warning = normalization.get("warning")
     run_warnings = [warning] if warning else []
+    if noise.metadata.get("source_kind") == "peripheral_imaging_proxy":
+        run_warnings.append("Embedded calibration records are copies of peripheral imaging lines, not dedicated RF-off measurements; signal contamination remains possible.")
     measurement_count = int(noise.readouts.shape[0])
     if measurement_count <= 10:
         run_warnings.append("Only " + str(measurement_count) + " noise calibration measurements supplied; "
@@ -309,6 +313,7 @@ def run(*, input_path, noise_path=None, verification_path=None, background_roi_p
             "reconstruction": dict(original.provenance), "normalization": normalization,
             "profile_fit": dict(calibration.fit), "inference": inference, "warnings": run_warnings,
             "noise_measurement_count": measurement_count,
+            "noise_provenance": dict(noise.metadata),
             "noise_compatibility": dict(noise.metadata.get("compatibility_checks", {})),
             "output_sha256": products, "scientific_acceptance": "not assessed",
             "numpy": np.__version__, "scipy": scipy.__version__, "python": sys.version,
@@ -343,6 +348,10 @@ def main():
     parser.add_argument("--dataset", help="MRD1 acquisition group; required when ambiguous")
     parser.add_argument("--noise-dataset", help="Group in a separate MRD1 noise file; embedded noise inherits --dataset")
     parser.add_argument("--noise-indices", type=parse_noise_indices, help="Optional MRD noise-record subset, e.g. 0:16; default all")
+    parser.add_argument("--minimum-profile-hwhm", type=float, default=.01,
+                        help="Lower bound on Lorentzian power HWHM on normalized [-1,1] readout coordinate (default 0.01)")
+    parser.add_argument("--exclude-profile-bins", type=parse_noise_indices, default=(),
+                        help="Zero-based readout-image bins omitted from broad profile fit only; EMI is not subtracted")
     parser.add_argument("--verification", type=Path, help="Optional hash/selection audit JSON; no confirmation is required")
     parser.add_argument("--model-size", choices=tuple(MODEL_HASHES), default="large")
     parser.add_argument("--method", required=True, choices=("fft", "pocs"))
@@ -354,7 +363,8 @@ def main():
         noise_indices=args.noise_indices, model_size=args.model_size,
         dataset=args.dataset, noise_dataset=args.noise_dataset,
         source=args.source, model=args.model, output=args.output, method=args.method,
-        support_policy=args.support_policy)
+        support_policy=args.support_policy, minimum_profile_hwhm=args.minimum_profile_hwhm,
+        excluded_profile_bins=args.exclude_profile_bins)
     print(f"Saved complete run: {args.output}")
 
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "snr-nd"
-version = "0.1.0.dev3"
+version = "0.1.0.dev4"
 description = "SNR-unit normalization and denoising with noise calibration measurements and SNRAware"
 readme = "README.md"
 requires-python = ">=3.12"
