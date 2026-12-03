@@ -6,6 +6,9 @@ measurements, and denoises it with public
 [SNRAware](https://github.com/microsoft/SNRAware) small, medium or large models.
 It saves the images and calibration, background noise and denoising QC.
 
+Related paper: [High-resolution ultra-low-field MRI with SNRAware denoising](https://arxiv.org/abs/2604.01710)
+(Guallart-Naval et al., 2026).
+
 ## Requirements
 
 Use a Linux server with an allocated NVIDIA GPU, a compatible driver, **Python
