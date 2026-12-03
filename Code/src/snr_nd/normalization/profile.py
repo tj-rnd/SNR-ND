@@ -4,7 +4,7 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.special import expit
 
-def fit_power(magnitudes, floor, valid_mask=None):
+def fit_power(magnitudes, floor, valid_mask=None, minimum_hwhm=.01):
     # Independent circular-Gaussian bins give exponential power observations.
     # Use this as a working likelihood; do not infer uncertainties from it.
     import numpy as np
@@ -19,11 +19,11 @@ def fit_power(magnitudes, floor, valid_mask=None):
     def loss(theta):
         p=model(theta)
         return float(np.mean((np.log(p)+y/p)[valid]))
-    bounds=[(1e-7,100.),(-5.,5.),(.01,20.)]+([(0.,20.)] if floor else [])
+    bounds=[(1e-7,100.),(-5.,5.),(minimum_hwhm,20.)]+([(0.,20.)] if floor else [])
     fits=[]
     for c in [-1.,0.,1.]:
         for g in [.25,1.,4.]:
-            initial=[max(float(y.max()-y.min()),.3) if floor else float(y.max()),c,g]
+            initial=[max(float(y.max()-y.min()),.3) if floor else float(y.max()),c,max(g,minimum_hwhm)]
             if floor:initial+=[float(y.min())*.8]
             r=minimize(loss,initial,method='L-BFGS-B',bounds=bounds)
             if np.isfinite(r.fun):fits.append(r)
@@ -40,13 +40,13 @@ def fit_power(magnitudes, floor, valid_mask=None):
             'optimizer_success':bool(best.success),'parameter_at_search_bound':boundary,
             'fit_is_diagnostic_only':True}
 
-def _fit(magnitudes, excluded):
+def _fit(magnitudes, excluded, minimum_hwhm=.01):
     observed = np.mean(magnitudes**2, axis=0)
     x = np.linspace(-1, 1, len(observed))
     use = np.ones(len(x), dtype=bool)
     use[excluded] = False
     scale = observed[use].mean()
-    base = fit_power(magnitudes, True, use)
+    base = fit_power(magnitudes, True, use, minimum_hwhm)
 
     def model(theta):
         a, c, g, b, cut, w = theta
@@ -56,11 +56,11 @@ def _fit(magnitudes, excluded):
         power = np.maximum(model(theta)[use], 1e-12)
         return np.mean(np.log(power) + observed[use] / (scale * power))
 
-    bounds = [(1e-7, 100), (-5, 5), (.01, 20), (0, 20), (.75, 1.8), (.005, .20)]
+    bounds = [(1e-7, 100), (-5, 5), (minimum_hwhm, 20), (0, 20), (.75, 1.8), (.005, .20)]
     solutions = []
     for center, width in [(base['center_normalized'], base['power_hwhm_normalized']), (0, .5), (0, 1.5)]:
         for cut, edge_width in [(1.05, .04), (1.15, .10), (1.5, .03)]:
-            start = [base['amplitude_power']/scale, center, width, base['flat_noise_power']/scale, cut, edge_width]
+            start = [base['amplitude_power']/scale, center, max(width,minimum_hwhm), base['flat_noise_power']/scale, cut, edge_width]
             result = minimize(loss, start, bounds=bounds, method='L-BFGS-B', options={'ftol': 1e-12})
             if result.success and np.isfinite(result.fun):
                 solutions.append(result)
@@ -77,12 +77,17 @@ def _fit(magnitudes, excluded):
                 relative_power_residual_rms=float(np.sqrt(np.mean((observed[use]/(scale*model(result.x)[use])-1)**2))))
 
 
-def fit_profile(magnitudes, *, excluded_bins=()):
+def fit_profile(magnitudes, *, excluded_bins=(), minimum_hwhm=.01):
     """Validated wrapper around the reference model and initialization.
 
     SciPy is imported only through calibrate_noise. The working likelihood is
     diagnostic; correlated samples do not justify inferred parameter errors.
     """
+    if (isinstance(minimum_hwhm, (bool, np.bool_)) or
+            not isinstance(minimum_hwhm, (int, float, np.integer, np.floating)) or
+            not np.isfinite(minimum_hwhm) or not .01 <= minimum_hwhm < 20):
+        raise ValueError('Minimum profile HWHM must be finite and in [0.01,20)')
+    minimum_hwhm = float(minimum_hwhm)
     values = np.asarray(magnitudes)
     if (values.ndim != 2 or min(values.shape) < 1 or values.shape[1] < 16 or
             values.dtype.kind not in 'fiu' or not np.isfinite(values).all() or np.any(values < 0)):
@@ -95,10 +100,11 @@ def fit_profile(magnitudes, *, excluded_bins=()):
     included[list(excluded_bins)] = False
     if not np.isfinite(np.mean(values[:,included]**2)) or not np.mean(values[:,included]**2) > 0:
         raise ValueError('Noise power must be finite and positive')
-    result = _fit(values, list(excluded_bins))
+    result = _fit(values, list(excluded_bins), minimum_hwhm)
     power = np.asarray(result['power'])
     if not np.isfinite(power).all() or np.any(power <= 0):
         raise ValueError('Noise fit must yield positive finite power')
     result['expected_mean_magnitude'] = (np.sqrt(np.pi)/2*np.sqrt(power)).tolist()
     result['model'] = 'Lorentzian power + floor, symmetric sigmoid edge rolloff; readout-profile model'
+    result['minimum_hwhm_normalized'] = minimum_hwhm
     return result

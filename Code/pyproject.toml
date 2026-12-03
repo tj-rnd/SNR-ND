@@ -4,9 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "snr-nd"
-version = "0.1.0.dev3"
+version = "0.1.0.dev5"
 description = "SNR-unit normalization and denoising with noise calibration measurements and SNRAware"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = ["numpy==1.26.4", "scipy==1.13.1"]
 
@@ -21,7 +23,7 @@ snr-nd = "snr_nd.standalone:main"
 packages = ["src/snr_nd"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/snr_nd", "tests", "pyproject.toml", "README.md"]
+include = ["src/snr_nd", "tests", "pyproject.toml", "README.md", "LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

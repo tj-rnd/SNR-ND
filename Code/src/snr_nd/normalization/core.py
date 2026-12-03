@@ -98,7 +98,8 @@ def snraware_noise(kspace: CartesianKSpace, noise: NoiseMeasurements | None = No
     return peripheral_noise(kspace) if noise is None else noise
 
 
-def calibrate_noise(noise: NoiseMeasurements, *, excluded_bins: tuple[int, ...] = ()) -> NoiseCalibration:
+def calibrate_noise(noise: NoiseMeasurements, *, excluded_bins: tuple[int, ...] = (),
+                    minimum_hwhm: float = .01) -> NoiseCalibration:
     """Fit the reference broad power profile and calculate unfiltered scaling.
 
     Accepts supplied noise calibration measurements or identified legacy sources.
@@ -117,7 +118,7 @@ def calibrate_noise(noise: NoiseMeasurements, *, excluded_bins: tuple[int, ...] 
     if origin == 'dedicated_rf_off' and not noise.metadata.get('rf_off_evidence'):
         raise ValueError('Dedicated noise requires RF-off source evidence')
     readouts = centered_transform(noise.readouts, (-1,), inverse=True)
-    fit = fit_profile(np.abs(readouts), excluded_bins=excluded_bins)
+    fit = fit_profile(np.abs(readouts), excluded_bins=excluded_bins, minimum_hwhm=minimum_hwhm)
     power = np.asarray(fit['power'])
     amplitude = np.sqrt(power/2)
     q = amplitude / amplitude.mean()
@@ -173,7 +174,11 @@ def _validate_fft_calibration(kspace, calibration):
     if ('matched_acquisition_dataset' in calibration.provenance and
             calibration.provenance['matched_acquisition_dataset'] != kspace.metadata.get('source_dataset')):
         raise ValueError('Noise calibration belongs to a different acquisition dataset')
-    if calibration.provenance.get('origin') == 'peripheral_proxy':
+    is_proxy = (calibration.provenance.get('origin') == 'peripheral_proxy' or
+                calibration.provenance.get('source_kind') == 'peripheral_imaging_proxy')
+    if is_proxy:
+        if calibration.provenance.get('origin') != 'peripheral_proxy':
+            raise ValueError('Imaging proxy provenance must retain its peripheral_proxy origin')
         if calibration.provenance.get('source_array_sha256') != hashlib.sha256(kspace.data.tobytes()).hexdigest():
             raise ValueError('Proxy calibration belongs to different k-space data')
         if calibration.provenance.get('source_mask_sha256') != hashlib.sha256(kspace.measured_mask.tobytes()).hexdigest():
@@ -208,8 +213,13 @@ def normalize_fft_image(kspace: CartesianKSpace, original: ProcessingResult,
 
 
 def reconstruct_snr_pocs(kspace: CartesianKSpace, calibration: NoiseCalibration, *,
-                         max_iterations: int = 20, tolerance: float = .001) -> ProcessingResult:
-    """Reconstruct profile-corrected PF data using matched RF-off calibration.
+                         max_iterations: int = 20, tolerance: float = .001,
+                         allow_imaging_proxy: bool = False) -> ProcessingResult:
+    """Reconstruct profile-corrected PF data using supplied calibration.
+
+    Identified imaging proxies require allow_imaging_proxy=True in addition
+    to the same acquisition, array and measured-mask checks as plain FFT.
+    Opt-in does not establish proxy purity or noise-propagation validity.
 
     Correct the readout-image profile BEFORE POCS, restore absent readouts to
     zero and retain the original measured mask. Divide by the historical
@@ -220,8 +230,14 @@ def reconstruct_snr_pocs(kspace: CartesianKSpace, calibration: NoiseCalibration,
     """
     from ..reconstruction.pocs import reconstruct_pocs
 
+    if type(allow_imaging_proxy) is not bool:
+        raise TypeError('allow_imaging_proxy must be a bool')
     _validate_fft_calibration(kspace, calibration)
-    if calibration.provenance.get('origin') not in ('dedicated_rf_off', 'noise_calibration_measurements'):
+    is_proxy = calibration.provenance.get('origin') == 'peripheral_proxy'
+    if is_proxy and not allow_imaging_proxy:
+        raise ValueError('POCS imaging proxy calibration requires explicit allow_imaging_proxy=True')
+    if (calibration.provenance.get('origin') not in ('dedicated_rf_off', 'noise_calibration_measurements')
+            and not (is_proxy and allow_imaging_proxy)):
         raise ValueError('POCS normalization requires noise calibration measurements')
     readout_image = centered_transform(kspace.data, (-1,), inverse=True)
     corrected = centered_transform(readout_image / calibration.relative_profile,
@@ -234,6 +250,7 @@ def reconstruct_snr_pocs(kspace: CartesianKSpace, calibration: NoiseCalibration,
     fraction = float(kspace.measured_mask.mean())
     sigma = calibration.sigma * float(np.sqrt(fraction))
     record = {**calibration.provenance, 'method':'noise_profile_snr_pocs',
+        'imaging_proxy_opt_in':allow_imaging_proxy, 'imaging_proxy_used':is_proxy,
         'sigma_image':sigma, 'sigma_readout':calibration.sigma,
         'support_gain':float(np.sqrt(fraction)), 'acquired_fraction':fraction,
         'profile_fit':dict(calibration.fit), 'profile_correction':True,
@@ -241,7 +258,8 @@ def reconstruct_snr_pocs(kspace: CartesianKSpace, calibration: NoiseCalibration,
         'scale_from_roi':False, 'reconstruction_recomputed':True,
         'calibrated_pocs':dict(result.provenance['reconstruction']['pocs']),
         'noise_propagation_validated':False,
-        'warning':'Partial Fourier: normalization uses a measured-support noise scale after POCS. Nonlinear noise propagation and Rayleigh magnitude statistics remain unvalidated; unit-noise statistics and denoising strength are not established for this route.'}
+        'warning':'Partial Fourier: normalization uses a measured-support noise scale after POCS. Nonlinear noise propagation and Rayleigh magnitude statistics remain unvalidated; unit-noise statistics and denoising strength are not established for this route.' +
+            (' Peripheral imaging proxies may contain signal or artifacts and are not dedicated RF-off noise.' if is_proxy else '')}
     image = ImageVolume(data=result.non_denoised.data/sigma, units='SNR',
         geometry=kspace.geometry, metadata={**kspace.metadata,'normalization':record})
     return ProcessingResult(non_denoised=image, measured_mask=kspace.measured_mask,

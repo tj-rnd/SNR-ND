@@ -6,6 +6,9 @@ measurements, and denoises it with public
 [SNRAware](https://github.com/microsoft/SNRAware) small, medium or large models.
 It saves the images and calibration, background noise and denoising QC.
 
+Related paper: [High-resolution ultra-low-field MRI with SNRAware denoising](https://arxiv.org/abs/2604.01710)
+(Guallart-Naval et al., 2026).
+
 ## Requirements
 
 Use a Linux server with an allocated NVIDIA GPU, a compatible driver, **Python
@@ -63,6 +66,11 @@ into `Models/small/` or `Models/medium/`, and change both `--model-size` and
 16 matching noise calibration readouts and a background ROI in
 [`Examples/phantom/`](Examples/phantom/README.md). The acquisition is about 93 MB
 compressed; it is downloaded with the repo. Use the command in step 4 unchanged.
+
+**Associated study dataset:** additional MRD acquisitions, reference outputs and
+processing provenance are available in
+[`tj-rnd/snraware-ulf-mri_paper`](https://huggingface.co/datasets/tj-rnd/snraware-ulf-mri_paper).
+See the dataset card for contents and version-specific reproduction instructions.
 
 **For your own data**, place these in `Data/`:
 

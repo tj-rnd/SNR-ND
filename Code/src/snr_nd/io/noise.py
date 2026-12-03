@@ -1,6 +1,7 @@
 """Read noise calibration records and check encoded acquisition compatibility."""
 
 import hashlib
+import json
 from pathlib import Path
 
 import numpy as np
@@ -65,9 +66,44 @@ def read_noise_mrd(path: Path, *, indices: tuple[int, ...] | None = None,
     after = path.stat()
     if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
         raise ValueError('Noise source changed during reading')
+    proxy_metadata = {}
+    user = header.user_parameters
+    markers = [p.value for p in (user.user_parameter_string or [])
+               if p.name == 'snr_nd_calibration_provenance'] if user is not None else []
+    if markers:
+        if len(markers) != 1:
+            raise ValueError('Ambiguous embedded calibration provenance')
+        try:
+            provenance = json.loads(markers[0])
+        except (TypeError, ValueError):
+            raise ValueError('Invalid embedded calibration provenance') from None
+        if (not isinstance(provenance, dict) or
+                provenance.get('calibration_source') != 'peripheral_imaging_proxy' or
+                provenance.get('dedicated_rf_off') is not False):
+            raise ValueError('Invalid peripheral calibration provenance')
+        all_rows = np.stack([r[0] for r in rows])
+        if hashlib.sha256(all_rows.tobytes()).hexdigest() != provenance.get('proxy_readouts_sha256'):
+            raise ValueError('Embedded proxy readouts differ from their provenance checksum')
+        selection = provenance.get('selection', {})
+        if not isinstance(selection, dict):
+            raise ValueError('Invalid peripheral calibration selection provenance')
+        bindings = {}
+        for key in ('source_array_sha256', 'source_mask_sha256'):
+            if key in selection:
+                value = selection[key]
+                if (not isinstance(value, str) or len(value) != 64 or
+                        any(c not in '0123456789abcdef' for c in value)):
+                    raise ValueError('Invalid peripheral calibration source binding')
+                bindings[key] = value
+        proxy_metadata = {**bindings, 'origin':'peripheral_proxy',
+            'source_kind':'peripheral_imaging_proxy', 'compatibility_checked':True,
+            'measurement_role':'Copies of peripheral imaging lines; not dedicated RF-off measurements',
+            'warning':'Peripheral imaging proxy: signal or artifacts may bias calibration; these are not dedicated RF-off measurements.',
+            'calibration_provenance':provenance}
     return NoiseMeasurements(readouts=np.stack([rows[i][0] for i in selected]), source_id=digest,
-        metadata={**{k:v for k,v in format_metadata.items() if k in ('source_format','source_dataset')},
-                  'origin': 'noise_calibration_measurements', 'source_sha256': digest,
+        metadata={**proxy_metadata,
+                  **{k:v for k,v in format_metadata.items() if k in ('source_format','source_dataset')},
+                  'origin': proxy_metadata.get('origin', 'noise_calibration_measurements'), 'source_sha256': digest,
                   'matched_acquisition_sha256': digest,
                   'matched_acquisition_dataset': format_metadata.get('source_dataset'),
                   'native_sample_time_us': getattr(heads[selected[0]], '_mrd1_sample_time_us', None),

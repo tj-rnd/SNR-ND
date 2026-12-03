@@ -25,3 +25,11 @@ Python readers for MRD1 HDF5 and MRD2 binary. CUDA-enabled PyTorch, the SNRAware
 source folder and a trained checkpoint are set up separately as shown in the guide.
 
 `python -m snr_nd.standalone` runs the same command as `snr-nd`.
+
+Supplied noise calibration measurements remain the default. Identified imaging-line
+proxies require the explicit `--allow-imaging-proxy-calibration` option for the
+standalone pipeline. See [input formats](https://github.com/tj-rnd/SNR-ND/blob/main/Documentation/INPUT_FORMATS.md)
+for the experimental route, provenance checks and scientific limitations.
+
+This package is MIT-licensed. Both the source distribution and wheel include
+the license text; third-party software and model checkpoints retain their own licenses.

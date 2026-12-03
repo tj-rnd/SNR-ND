@@ -156,6 +156,73 @@ left unset unless a tick unit is explicitly declared. An optional converter
 extension can supply exact timestamps alongside standard clock fields; the
 reader validates it when present. Ordinary MRD1 inputs need no such extension.
 
+## Experimental imaging proxy calibration
+
+An MRD2 may contain copies of peripheral imaging lines flagged for calibration.
+These are **imaging proxies**, not independently acquired RF-off noise. A
+`snr_nd_calibration_provenance` user string records that distinction, selection
+and raw-proxy checksum. The reader verifies the checksum, and reports retain
+the provenance and an explicit proxy warning. Signal contamination remains
+possible even when proxy and background statistics appear reasonable.
+
+For MRD2 preparation, the optional utility
+[`tools/embed_peripheral_calibration.py`](tools/embed_peripheral_calibration.py)
+creates a **new** file containing those calibration records:
+
+```bash
+python Documentation/tools/embed_peripheral_calibration.py \
+  --input Data/original-brain.mrd --output Data/brain-with-proxy.mrd \
+  --support-policy nonzero_lines
+```
+
+It uses alternating lines in the outer 10% of acquired phase-encoding radius,
+matching `peripheral_noise`. A `--selection FILE.npz` argument can require exact
+agreement with stored calibration coordinates. Original noise-flagged records
+are replaced, while every imaging record, complex sample and measured mask is
+verified unchanged. The source is never overwritten. The new header and a JSON
+sidecar explicitly identify the records as imaging proxies. Missing optional
+scan counters are preserved in original records; generated calibration records
+receive counters above the largest supplied counter.
+
+The standard CLI requires supplied noise measurements by default. To use an
+identified imaging proxy for either FFT or POCS, explicitly add
+`--allow-imaging-proxy-calibration`. This option never estimates missing noise,
+silently substitutes imaging lines, or changes the classification of a proxy
+into a measured-noise acquisition. No new confirmation is required for supplied
+noise measurements. The flag is recorded separately from whether a proxy was used.
+
+The reader retains `origin=peripheral_proxy`, verifies the copied readout checksum,
+and retains the original acquisition provenance. Reconstruction also checks the
+complete imaging-array and measured-mask hashes against the proxy selection.
+The current derived MRD checksum binds the calibration to the file being read;
+the original MRD checksum remains historical provenance. A missing or mismatched
+array/mask binding cannot be bypassed with the opt-in flag.
+
+For Python use, the standalone loader/runner accept `allow_imaging_proxy=True`.
+The POCS core also requires that explicit keyword. Existing plain FFT proxy APIs
+retain their source-binding checks. Reports and warnings identify this experimental
+route. The option and preservation checks do not prove absence of signal in the
+proxy, spatially uniform noise, or valid Gaussian/Rayleigh statistics after POCS.
+
+## Optional profile-fit constraints
+
+When independently known coil bandwidth makes a narrow fitted resonance implausible,
+use `--minimum-profile-hwhm VALUE`. This constrains the Lorentzian **power**
+half-width on the normalized readout coordinate `[-1,1]`; it does not force a
+flat profile. For center frequency `f0`, full receive bandwidth `BW`, and a
+maximum plausible quality factor `Qmax`, the corresponding lower bound is
+`f0 / (Qmax * BW)`, using consistent frequency units. This interpretation
+assumes a single resonant power contribution. Record the independent basis
+for a width constraint; do not choose it to optimize image-background statistics.
+The default `0.01` preserves the previous fitting range. Bounds and resulting
+parameters are retained in `report.json`.
+
+Use `--exclude-profile-bins 75:84` to omit known narrow contaminants from the
+broad fit. These are zero-based readout-image bins after the one-dimensional
+inverse FFT, not acquisition time samples. Exclusion affects only fitting:
+no narrowband signal is subtracted or selectively attenuated. The equivalent
+Python arguments are `calibrate_noise(..., minimum_hwhm=VALUE, excluded_bins=(...))`.
+
 ## Checkpoint identities
 
 The supported source revision is
