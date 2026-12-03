@@ -3,6 +3,38 @@
 This is distributable software-validation documentation. Internal development
 notes and source-transfer records are maintained separately.
 
+## Independent-review fixes - 2026-12-03
+
+Version `0.1.0.dev5` preserves the source of embedded imaging proxies instead of
+reclassifying them as measured noise. The standalone loader/runner require
+`--allow-imaging-proxy-calibration` (Python: `allow_imaging_proxy=True`) for an
+identified proxy. Genuine supplied noise remains the default and needs no
+new confirmation. The option never estimates missing calibration data.
+
+The POCS core also requires that explicit keyword for a proxy. Acquisition,
+dataset, complete imaging-array and measured-mask checks still run; neither
+repackaging nor opt-in can bypass them. Converter tests cover optional absent,
+present and mixed scan counters, with exact imaging/header/support preservation.
+The converter verifies its copied records through the reader, without opting
+the standard inference pipeline into using them.
+
+Windows Python 3.12.7 full-repository tests passed **235 tests, 1 skipped**. The skip is the
+optional CUDA test. New full/PF tests invoke the actual converter and check
+default rejection before inference, explicit acceptance, direct/repackaged
+agreement and failure on mismatched source bindings. Learned-model calls in
+these regression tests are explicit doubles; no fresh GPU inference is claimed.
+
+MIT license text and metadata are included in both package formats. Distribution
+verification builds the wheel from the source distribution and checks the
+license payload, metadata and wheel RECORD.
+Converter integration tests require the repository's `Documentation/tools`
+utility; they are explicitly skipped in the Code-only source distribution,
+where that optional repository utility is not included.
+
+These software checks do not establish that imaging proxies are signal-free,
+or validate nonlinear POCS noise propagation, uniform noise or Rayleigh statistics.
+The opt-in policy and implementation require independent review before merging.
+
 ## Profile constraints and proxy provenance - 2026-12-02
 
 The Linux Python 3.12.16 suite passed **181 tests, 1 skipped** for the profile-width,
@@ -18,6 +50,10 @@ encoding geometry and measured mask remained identical; all calibration payloads
 were re-read and verified. Both derived files completed standard-CLI public-large
 GPU inference. They explicitly describe the lines as imaging proxies, not RF-off
 measurements. These checks do not prove proxy purity or nonlinear POCS noise statistics.
+
+Those GPU checks used the earlier dev4 route. The dev5 proxy opt-in and
+provenance corrections above supersede its acceptance behavior; the historical
+181-test result did not cover invoking the converter with absent scan counters.
 
 ## Reproduce checks
 

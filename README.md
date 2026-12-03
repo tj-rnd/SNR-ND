@@ -64,6 +64,11 @@ into `Models/small/` or `Models/medium/`, and change both `--model-size` and
 [`Examples/phantom/`](Examples/phantom/README.md). The acquisition is about 93 MB
 compressed; it is downloaded with the repo. Use the command in step 4 unchanged.
 
+**Associated study dataset:** additional MRD acquisitions, reference outputs and
+processing provenance are available in
+[`tj-rnd/snraware-ulf-mri_paper`](https://huggingface.co/datasets/tj-rnd/snraware-ulf-mri_paper).
+See the dataset card for contents and version-specific reproduction instructions.
+
 **For your own data**, place these in `Data/`:
 
 - **Acquisition:** one single-coil Cartesian volume in MRD or NPZ format.

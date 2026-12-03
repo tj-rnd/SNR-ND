@@ -156,7 +156,7 @@ left unset unless a tick unit is explicitly declared. An optional converter
 extension can supply exact timestamps alongside standard clock fields; the
 reader validates it when present. Ordinary MRD1 inputs need no such extension.
 
-## Optional profile-fit constraints
+## Experimental imaging proxy calibration
 
 An MRD2 may contain copies of peripheral imaging lines flagged for calibration.
 These are **imaging proxies**, not independently acquired RF-off noise. A
@@ -180,8 +180,31 @@ matching `peripheral_noise`. A `--selection FILE.npz` argument can require exact
 agreement with stored calibration coordinates. Original noise-flagged records
 are replaced, while every imaging record, complex sample and measured mask is
 verified unchanged. The source is never overwritten. The new header and a JSON
-sidecar explicitly identify the records as imaging proxies. Run the resulting
-self-contained file through the normal CLI with no separate `--noise` file.
+sidecar explicitly identify the records as imaging proxies. Missing optional
+scan counters are preserved in original records; generated calibration records
+receive counters above the largest supplied counter.
+
+The standard CLI requires supplied noise measurements by default. To use an
+identified imaging proxy for either FFT or POCS, explicitly add
+`--allow-imaging-proxy-calibration`. This option never estimates missing noise,
+silently substitutes imaging lines, or changes the classification of a proxy
+into a measured-noise acquisition. No new confirmation is required for supplied
+noise measurements. The flag is recorded separately from whether a proxy was used.
+
+The reader retains `origin=peripheral_proxy`, verifies the copied readout checksum,
+and retains the original acquisition provenance. Reconstruction also checks the
+complete imaging-array and measured-mask hashes against the proxy selection.
+The current derived MRD checksum binds the calibration to the file being read;
+the original MRD checksum remains historical provenance. A missing or mismatched
+array/mask binding cannot be bypassed with the opt-in flag.
+
+For Python use, the standalone loader/runner accept `allow_imaging_proxy=True`.
+The POCS core also requires that explicit keyword. Existing plain FFT proxy APIs
+retain their source-binding checks. Reports and warnings identify this experimental
+route. The option and preservation checks do not prove absence of signal in the
+proxy, spatially uniform noise, or valid Gaussian/Rayleigh statistics after POCS.
+
+## Optional profile-fit constraints
 
 When independently known coil bandwidth makes a narrow fitted resonance implausible,
 use `--minimum-profile-hwhm VALUE`. This constrains the Lorentzian **power**

@@ -11,7 +11,8 @@ import json
 from pathlib import Path
 import mrd
 import numpy as np
-from snr_nd.standalone import load_acquisition, load_noise, file_hash, write_json
+from snr_nd.standalone import load_acquisition, file_hash, write_json
+from snr_nd.io.noise import read_noise_mrd
 from snr_nd.normalization.core import peripheral_noise
 
 
@@ -80,7 +81,10 @@ def main():
         for item in reader.read_data():
             if isinstance(item, mrd.StreamItem.Acquisition):
                 a = item.value
-                maximum_counter = max(maximum_counter, a.head.scan_counter)
+                # MRD2 permits a missing counter. Only new proxy records need
+                # assigned counters; original headers, including None, stay exact.
+                if a.head.scan_counter is not None:
+                    maximum_counter = max(maximum_counter, a.head.scan_counter)
                 if mrd.AcquisitionFlags.IS_NOISE_MEASUREMENT not in a.head.flags:
                     key = (a.head.idx.kspace_encode_step_2, a.head.idx.kspace_encode_step_1)
                     if key in wanted:
@@ -129,7 +133,8 @@ def main():
         after['noise_records'] != len(coords)):
         raise AssertionError('Imaging/geometry preservation check failed')
     decoded = load_acquisition(args.output, args.support_policy)
-    extracted = load_noise(args.output, {}, decoded)
+    # Verify the derived payload without opting the standard runner into proxies.
+    extracted = read_noise_mrd(args.output)
     assert np.array_equal(extracted.readouts, proxy.readouts)
     assert np.array_equal(decoded.data, acquired.data)
     assert np.array_equal(decoded.measured_mask, acquired.measured_mask)
